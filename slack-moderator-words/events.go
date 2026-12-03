@@ -36,23 +36,24 @@ type handler struct {
 
 // ServeHTTP handles Slack webhook requests.
 func (h *handler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		logError(rw, "Failed to read incoming request body: %v", err)
-		return
-	}
 	defer r.Body.Close()
 
+	body, err := io.ReadAll(http.MaxBytesReader(rw, r.Body, 1<<20))
+	if err != nil {
+		logError(rw, http.StatusBadRequest, "Failed to read incoming request body: %v", err)
+		return
+	}
+
 	if err := h.client.VerifySignature(body, r.Header); err != nil {
-		logError(rw, "Failed validation: %v", err)
+		logError(rw, http.StatusForbidden, "Failed validation: %v", err)
 		return
 	}
 
 	event := &model.SlackEvent{}
 	err = json.NewDecoder(bytes.NewReader(body)).Decode(event)
 	if err != nil {
-		logError(rw, "Failed to unmarshal payload: %v", err)
-		panic(err)
+		logError(rw, http.StatusBadRequest, "Failed to unmarshal payload: %v", err)
+		return
 	}
 
 	// This is used for the first time when configuring the slack events
@@ -61,7 +62,8 @@ func (h *handler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		resp.Challenge = event.Challenge
 		challengeJson, err := json.Marshal(resp)
 		if err != nil {
-			logError(rw, "Failed to marshal challenge payload: %v", err)
+			logError(rw, http.StatusInternalServerError, "Failed to marshal challenge payload: %v", err)
+			return
 		}
 		rw.Header().Set("Content-Type", "application/json")
 		rw.WriteHeader(http.StatusOK)
@@ -75,12 +77,14 @@ func (h *handler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	if event.Event.Type == "channel_created" {
 		b, err := json.Marshal(event.Event.Channel)
 		if err != nil {
-			panic(err)
+			logError(rw, http.StatusInternalServerError, "Failed to encode event channel: %v", err)
+			return
 		}
 		channelCreated := &model.Channel{}
 		err = json.Unmarshal(b, channelCreated)
 		if err != nil {
-			log.Fatalf("Failed to decode event channel: %v", err)
+			logError(rw, http.StatusInternalServerError, "Failed to decode event channel: %v", err)
+			return
 		}
 
 		log.Printf("New public channels: %s/%s\n", channelCreated.ID, channelCreated.Name)
@@ -89,7 +93,9 @@ func (h *handler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		}
 		err = h.client.CallMethod("conversations.join", req, nil)
 		if err != nil {
-			log.Fatalf("Failed to join channel %s: %v", channelCreated.Name, err)
+			// 500 makes Slack retry, so a transient join failure is not dropped
+			logError(rw, http.StatusInternalServerError, "Failed to join channel %s: %v", channelCreated.Name, err)
+			return
 		}
 
 		rw.Header().Set("Content-Type", "application/json")
@@ -132,9 +138,10 @@ func (h *handler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 						req["thread_ts"] = event.Event.ThreadTS
 					}
 
+					// The 200 has already been sent, so log instead of writing an error response
 					err = h.client.CallMethod(filter.Action, req, nil)
 					if err != nil {
-						logError(rw, "Failed send message to slack: %v", err)
+						log.Printf("Failed to send message to slack: %v", err)
 					}
 				}
 			}
@@ -147,8 +154,8 @@ func (h *handler) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func logError(rw http.ResponseWriter, format string, args ...interface{}) {
+func logError(rw http.ResponseWriter, code int, format string, args ...interface{}) {
 	s := fmt.Sprintf(format, args...)
 	log.Println(s)
-	http.Error(rw, s, 500)
+	http.Error(rw, s, code)
 }

@@ -44,8 +44,8 @@ func TestEventsHandler(t *testing.T) {
 	req.Header.Add("X-Slack-Request-Timestamp", time.Now().String())
 	handler.ServeHTTP(rr, req)
 
-	if status := rr.Code; status != http.StatusInternalServerError {
+	if status := rr.Code; status != http.StatusForbidden {
 		t.Errorf("handler returned wrong status code: got %v want %v",
-			status, http.StatusOK)
+			status, http.StatusForbidden)
 	}
 }
