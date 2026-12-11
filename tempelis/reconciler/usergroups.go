@@ -74,7 +74,7 @@ func (r *Reconciler) reconcileUsergroups() ([]Action, []error) {
 			}
 
 			if !stringSlicesEqual(o.Users, targetIDs) {
-				actions = append(actions, updateUsergroupMembersAction{id: o.ID, name: o.Handle, users: targetIDs})
+				actions = append(actions, updateUsergroupMembersAction{id: o.ID, name: o.Handle, users: targetIDs, previous: o.Users})
 			}
 		} else {
 			targetIDs, err := r.config.NamesToIDs(g.Members)
@@ -105,6 +105,21 @@ func stringSlicesEqual(a []string, b []string) bool {
 		}
 	}
 	return true
+}
+
+// difference returns the elements of a that are not in b, in the order they appear in a.
+func difference(a, b []string) []string {
+	inB := make(map[string]bool, len(b))
+	for _, v := range b {
+		inB[v] = true
+	}
+	var result []string
+	for _, v := range a {
+		if !inB[v] {
+			result = append(result, v)
+		}
+	}
+	return result
 }
 
 type deactivateUsergroupAction struct {
@@ -198,10 +213,15 @@ type updateUsergroupMembersAction struct {
 	id    string
 	name  string
 	users []string
+	// previous is the live member list, used only to describe the change.
+	previous []string
 }
 
 func (a updateUsergroupMembersAction) Describe() string {
-	return fmt.Sprintf("Set members of usergroup %s (%s) to %v", a.name, a.id, a.users)
+	added := difference(a.users, a.previous)
+	removed := difference(a.previous, a.users)
+	return fmt.Sprintf("Set members of usergroup %s (%s) to %v: adding %v, removing %v",
+		a.name, a.id, a.users, added, removed)
 }
 
 func (a updateUsergroupMembersAction) Perform(reconciler *Reconciler) error {
