@@ -81,7 +81,7 @@ func TestReconcileUsergroups(t *testing.T) {
 			name:            "updating a group's member list",
 			priorGroups:     []slack.Subteam{{Handle: "pony-fans", ID: "S12345678", Name: "Pony Fans", Description: "Fans of ponies", Users: []string{"U12345678"}}},
 			newGroups:       []config.Usergroup{{Name: "pony-fans", LongName: "Pony Fans", Description: "Fans of ponies", Members: []string{"Katharine", "bentheelder"}}},
-			expectedActions: []Action{updateUsergroupMembersAction{id: "S12345678", name: "pony-fans", users: []string{"U11111111", "U12345678"}}},
+			expectedActions: []Action{updateUsergroupMembersAction{id: "S12345678", name: "pony-fans", users: []string{"U11111111", "U12345678"}, previous: []string{"U12345678"}}},
 		},
 		{
 			name:        "don't try deleting and already-deleted group",
@@ -114,5 +114,13 @@ func TestReconcileUsergroups(t *testing.T) {
 				t.Errorf("Expected %d errors, but got %d: %v", tc.expectedErrCount, len(errs), errs)
 			}
 		})
+	}
+}
+
+func TestUpdateUsergroupMembersActionDescribe(t *testing.T) {
+	a := updateUsergroupMembersAction{id: "S1", name: "pony-fans", users: []string{"U1", "U3"}, previous: []string{"U1", "U2"}}
+	expected := "Set members of usergroup pony-fans (S1) to [U1 U3]: adding [U3], removing [U2]"
+	if got := a.Describe(); got != expected {
+		t.Errorf("Expected %q, got %q", expected, got)
 	}
 }
