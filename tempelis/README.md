@@ -149,9 +149,9 @@ Usergroups are pingable Slack groups. All members of a usergroup can be
 automatically added to certain channels. A usergroup must have at least one
 member. 
 
-Tempelis expects a complete list of usergroups. If a usergroup exists but is not defined in Tempelis'
-config, it will archive it (notably, this is not the same way it handles unexpected channels).
-Consequently, there is no `archived` flag on usergroups - just delete it from the config.
+Tempelis expects a complete list of usergroups. A usergroup that exists in Slack but not in the config is disabled.
+Unlike unexpected channels, which are archived, usergroups have no `archived` flag.
+To stop managing one, remove it from the config. If the config has errors, Tempelis makes no changes.
 
 If you have usergroups managed by other tools, you can add them to the config and mark them as
 `external`, in which case Tempelis will ignore them.
@@ -178,8 +178,9 @@ usergroups:
 Unlike other tools in slack-infra, Tempelis is structured as a one-shot tool: it reads its config,
 performs some action, and then exits.
 
-In Kubernetes, we have it set up as a CI presubmit and postsubmit. The presubmit runs using a
-read-only slack app in dry-run mode, and the postsubmit uses a read/write slack app with `--dry-run=false`.
+In Kubernetes, Tempelis runs as a presubmit and a postsubmit. The presubmit runs with `--validate-only`,
+which checks the config without connecting to Slack. The postsubmit runs with `--dry-run=false` on
+changes to `communication/slack-config` on `main`.
 
 You can take a look at [the presubmit](https://github.com/kubernetes/test-infra/blob/18df72c82f2a649323169f688e2edd4faeb62d38/config/jobs/kubernetes/community/community-presubmit.yaml#L28-L51)
 and [the postsubmit](https://github.com/kubernetes/test-infra/blob/18df72c82f2a649323169f688e2edd4faeb62d38/config/jobs/kubernetes/sig-k8s-infra/trusted/sig-contribex-tempelis.yaml#L2-L38).
