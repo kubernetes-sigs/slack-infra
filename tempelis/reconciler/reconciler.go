@@ -73,12 +73,14 @@ func (r *Reconciler) Reconcile(dryRun bool) error {
 		log.Println("In dry run mode so taking no action, but this is what we would've done:")
 	}
 
+	var performErrors []error
 	if len(actions) > 0 {
 		for i, a := range actions {
 			log.Printf("Step %d: %s.\n", i+1, a.Describe())
 			if !dryRun {
 				if err := a.Perform(r); err != nil {
 					log.Printf("Failed: %v.\n", err)
+					performErrors = append(performErrors, fmt.Errorf("step %d: %v", i+1, err))
 				}
 			}
 		}
@@ -88,6 +90,9 @@ func (r *Reconciler) Reconcile(dryRun bool) error {
 
 	if failed {
 		return fmt.Errorf("there were configuration errors")
+	}
+	if len(performErrors) > 0 {
+		return fmt.Errorf("%d action(s) failed: %v", len(performErrors), performErrors)
 	}
 	return nil
 }
